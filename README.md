@@ -18,9 +18,14 @@ Catálogo público da produção bibliográfica de Auditores de Controle Externo
   - `curadoria_api.gs` (mesmo projeto do formulário): app da Web com chave secreta que lê as indicações
     pendentes, registra decisões na planilha e cria rascunhos de e-mail em portfolio@. Implantado em
     dez/2026 ("API da curadoria (rotina diária)").
-- **Curadoria automática:** `curadoria_cliente.py` (verificar, pendentes, registrar, rascunho, duplicatas,
-  criar, modelo) é usado pela skill local `curadoria-portfolio`, rodada todo dia às 8h por tarefa agendada
-  do Claude. URL da API, chave secreta e chave da API web do Zotero ficam só em `~/.config/antc/curadoria.json`.
+- **Curadoria automática (na nuvem):** tarefa agendada do Claude Code na nuvem, todo dia às 8h de Brasília
+  (`0 11 * * *` UTC), que clona este repositório e segue a skill `.claude/skills/curadoria-portfolio/SKILL.md`
+  com o cliente `curadoria_cliente.py` (verificar, pendentes, registrar, rascunho, duplicatas, criar, modelo).
+  Roda no ambiente "Curadoria Portfólio" (rede completa; variáveis `CURADORIA_URL`, `CURADORIA_CHAVE` e
+  `ZOTERO_CHAVE`), sem conectores. Inclui sozinho só o que confirma numa fonte externa; e-mails ficam como
+  rascunho em portfolio@. Nada de segredo neste repositório. Para rodar no Mac, as mesmas chaves podem ficar em
+  `~/.config/antc/curadoria.json`. A chave do Zotero é privada, com escrita só no grupo 6584175; a da API da
+  curadoria troca-se com `gerarChaveCuradoria` (e então atualizar o ambiente).
   - `assinatura_novidades.gs`: inscrição para avisos por e-mail, resumo semanal e feed RSS.
 
 ## Gerar localmente
