@@ -38,7 +38,10 @@ Ler **todas as colunas** de cada indicação (o ISBN ou o DOI às vezes está em
 
 ### 2b. Metadados (ordem de preferência)
 1. DOI → `curl -sL -H "Accept: application/vnd.citationstyles.csl+json" https://doi.org/DOI`
-2. Página do artigo → metas `citation_*` / `DC.*` (`curl -sL URL`; revistas OJS quase sempre têm).
+2. Página do artigo → `python3 -I curadoria_cliente.py metadados URL` (metas `citation_*` / `DC.*` / `og:`;
+   revistas OJS quase sempre têm). Use este comando, não `curl`: ele completa a cadeia de certificados de
+   servidores que não enviam o intermediário (caso da Revista Crivo do TCDF), coisa que o `curl` na nuvem
+   não faz. Títulos OJS às vezes vêm com "::" no lugar de ":" — corrigir para um só dois-pontos.
    INTOSAI Journal: `https://intosaijournal.org/wp-json/wp/v2/search?search=TÍTULO`.
 3. Livro com ISBN → página da editora, catálogo de biblioteca (não usar Google Books em lote).
 
@@ -58,6 +61,9 @@ Incluir **só se todos** valerem:
 - não é duplicata (2a).
 
 Faltou algo que só o indicador pode dar (link, páginas, coautores, ISBN) → **Pendente** + rascunho de e-mail (2f).
+A fonte existe mas não abriu por erro técnico (certificado, tempo esgotado, HTTP 5xx, bloqueio de rede) →
+**Pendente** com observação começando por `[técnico]` e o erro exato; **sem** e-mail ao indicador (o
+problema não é dele). A rotina tenta de novo nas execuções seguintes (seção 3).
 Fora do escopo (não é publicação de auditor de controle externo, material sem publicação identificável) →
 **Recusada** com obs.; e-mail só se a recusa precisar de explicação ao indicador.
 
@@ -90,8 +96,9 @@ Publicações – ANTC". Um rascunho por indicação pendente nova (não repetir
 
 ## 3. Indicações já Pendentes
 `pendentes --com-pendentes` também traz as marcadas como Pendente (com `observacaoAnterior`). Na rotina
-diária, **não** reprocessá-las, salvo se a observação anterior indicar algo que agora dá para resolver
-sozinho. Não criar novo rascunho para elas.
+diária, reprocessar **só** as que têm `observacaoAnterior` começando por `[técnico]`: tentar de novo a fonte
+e, se agora der para confirmar, seguir 2c–2e normalmente (registrar sobre Pendente é permitido). As demais
+Pendentes ficam como estão. Não criar novo rascunho para nenhuma delas.
 
 ## 4. Página
 Não precisa regerar: a página no ar consulta o Zotero ao abrir, e o workflow do GitHub regera a cópia

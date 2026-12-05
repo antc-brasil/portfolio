@@ -16,6 +16,7 @@ Uso:
     python3 curadoria_cliente.py duplicatas "TÍTULO"       # títulos parecidos no grupo e na biblioteca pessoal
     python3 curadoria_cliente.py criar ITEM.json           # cria item no grupo (JSON no formato da API do Zotero)
     python3 curadoria_cliente.py modelo TIPO               # campos vazios de um tipo (journalArticle, book...)
+    python3 curadoria_cliente.py metadados URL             # metas citation_*/DC.* da página do artigo
 
 Saída sempre em JSON na saída padrão.
 """
@@ -26,8 +27,11 @@ import json
 import os
 import re
 import secrets
+import ssl
 import sys
+import tempfile
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -150,6 +154,62 @@ def duplicatas(titulo: str) -> dict:
     return {"ok": True, "titulo": titulo, "parecidos": achados}
 
 
+class _Metas(__import__("html.parser").parser.HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.metas = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        nome = a.get("name") or a.get("property") or ""
+        if tag == "meta" and re.match(r"(citation_|DC\.|og:)", nome) and a.get("content"):
+            self.metas.append((nome, a["content"].strip()))
+
+
+def _contexto_com_intermediario(host: str) -> ssl.SSLContext:
+    """Servidores que não enviam o certificado intermediário (ex.: revistacrivo.tcdf.tc.br) falham em
+    Linux. Como os navegadores, baixa o intermediário pelo endereço AIA do próprio certificado e valida
+    a cadeia normalmente — a verificação continua ligada."""
+    folha = ssl.get_server_certificate((host, 443))
+    with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as f:
+        f.write(folha)
+    emissores = ssl._ssl._test_decode_cert(f.name).get("caIssuers") or ()
+    ctx = ssl.create_default_context()
+    for url in emissores:
+        with urllib.request.urlopen(url, timeout=30) as r:
+            dados = r.read()
+        pem = dados.decode() if dados.startswith(b"-----") else ssl.DER_cert_to_PEM_cert(dados)
+        ctx.load_verify_locations(cadata=pem)
+    return ctx
+
+
+def baixar_pagina(url: str) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (curadoria do Portfolio ANTC)"})
+    try:
+        r = urllib.request.urlopen(req, timeout=40)
+    except urllib.error.URLError as e:
+        if not isinstance(getattr(e, "reason", None), ssl.SSLCertVerificationError):
+            raise
+        host = urllib.parse.urlparse(url).hostname
+        r = urllib.request.urlopen(req, timeout=40, context=_contexto_com_intermediario(host))
+    with r:
+        return r.read().decode(r.headers.get_content_charset() or "utf-8", "replace")
+
+
+def metadados(url: str) -> dict:
+    try:
+        pagina = baixar_pagina(url)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "url": url, "erro": f"{type(e).__name__}: {e}"}
+    p = _Metas()
+    p.feed(pagina)
+    campos = {}
+    for nome, valor in p.metas:
+        if nome != "citation_reference":
+            campos.setdefault(nome, []).append(valor)
+    return {"ok": True, "url": url, "metas": {k: v[0] if len(v) == 1 else v for k, v in campos.items()}}
+
+
 def verificar() -> dict:
     problemas = []
     if faltando():
@@ -201,6 +261,8 @@ def main() -> None:
     c.add_argument("arquivo_item")
     t = sub.add_parser("modelo")
     t.add_argument("tipo")
+    u = sub.add_parser("metadados")
+    u.add_argument("url")
     a = ap.parse_args()
 
     if a.cmd == "verificar":
@@ -216,6 +278,8 @@ def main() -> None:
         out = criar(json.loads(Path(a.arquivo_item).read_text()))
     elif a.cmd == "modelo":
         out = modelo(a.tipo)
+    elif a.cmd == "metadados":
+        out = metadados(a.url)
     else:
         out = duplicatas(a.titulo)
     print(json.dumps(out, ensure_ascii=False, indent=1))
