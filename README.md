@@ -19,7 +19,7 @@ Catálogo público da produção bibliográfica de Auditores de Controle Externo
     pendentes, registra decisões na planilha e cria rascunhos de e-mail em portfolio@. Implantado em
     dez/2026 ("API da curadoria (rotina diária)").
 - **Curadoria automática (na nuvem):** tarefa agendada do Claude Code na nuvem, todo dia às 8h de Brasília
-  (`0 11 * * *` UTC), que clona este repositório e segue a skill `.claude/skills/curadoria-portfolio/SKILL.md`
+  (`0 11 * * *` UTC), que clona este repositório (`antc-brasil/portfolio`) e segue a skill `.claude/skills/curadoria-portfolio/SKILL.md`
   com o cliente `curadoria_cliente.py` (verificar, pendentes, registrar, rascunho, duplicatas, criar, modelo).
   Roda no ambiente "Curadoria Portfólio" (rede completa; variáveis `CURADORIA_URL`, `CURADORIA_CHAVE` e
   `ZOTERO_CHAVE`), sem conectores. Inclui sozinho só o que confirma numa fonte externa; e-mails ficam como
@@ -38,7 +38,8 @@ python3 gerar_previa.py acervo.html /tmp/acervo-previa.html   # versão para o A
 ## Implantação (uma única vez)
 
 1. **GitHub:** criar a organização da ANTC (`antc-brasil`) com o e-mail institucional e,
-   dentro dela, o repositório público `acervo` com o conteúdo desta pasta.
+   dentro dela, o repositório público `acervo` com o conteúdo desta pasta (renomeado para
+   `portfolio` em 05/12/2026; o GitHub redireciona o nome antigo).
 2. **Pages:** em *Settings → Pages*, origem **GitHub Actions**. Em *Custom domain*,
    `acervo.antcbrasil.org.br`; depois que o certificado sair, marcar **Enforce HTTPS**.
 3. **Verificar o domínio** na organização (*Settings → Pages → Add a domain*), para que
@@ -83,3 +84,12 @@ aponta para portfolio. Decidido não redirecionar acervo.antcbrasil.org.br (resp
 acervo segue verificado na organização do GitHub, o que impede outro repositório de usá-lo enquanto o
 registro CNAME `acervo` existir.
 
+## Publicação a partir do repositório de origem
+
+Esta pasta vive em `antc-repositorio/` de outro repositório e é publicada como raiz de
+`antc-brasil/portfolio` (chamado `acervo` até 05/12/2026):
+
+```bash
+git subtree split --prefix=antc-repositorio -b acervo-pages
+git push git@github.com:antc-brasil/portfolio.git acervo-pages:main   # com a deploy key do repositório
+```

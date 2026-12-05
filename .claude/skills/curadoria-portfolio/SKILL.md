@@ -7,7 +7,7 @@ description: Rotina de curadoria do Portfólio de Publicações dos Auditores de
 
 Responder e relatar sempre em **português (pt-BR)**.
 
-Pasta de trabalho: a raiz do repositório `antc-brasil/acervo` (na nuvem) — no Mac do curador, a pasta
+Pasta de trabalho: a raiz do repositório `antc-brasil/portfolio` (na nuvem) — no Mac do curador, a pasta
 `antc-repositorio` do repositório `conectores-mcp`, que é publicada nesse repositório.
 Cliente: `python3 -I curadoria_cliente.py <comando>` (saída em JSON). Segredos vêm das variáveis de ambiente
 `CURADORIA_URL`, `CURADORIA_CHAVE` e `ZOTERO_CHAVE` (ou, no Mac, de `~/.config/antc/curadoria.json`) —
