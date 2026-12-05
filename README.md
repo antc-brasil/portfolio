@@ -15,6 +15,12 @@ Catálogo público da produção bibliográfica de Auditores de Controle Externo
     `adicionarColunasCuradoria` cria na planilha de respostas as colunas Situação (Incluída,
     Pendente, Recusada), Chave no Zotero, Data da decisão e Observação da curadoria, onde cada
     indicação analisada deve ser registrada.
+  - `curadoria_api.gs` (mesmo projeto do formulário): app da Web com chave secreta que lê as indicações
+    pendentes, registra decisões na planilha e cria rascunhos de e-mail em portfolio@. Implantado em
+    dez/2026 ("API da curadoria (rotina diária)").
+- **Curadoria automática:** `curadoria_cliente.py` (verificar, pendentes, registrar, rascunho, duplicatas,
+  criar, modelo) é usado pela skill local `curadoria-portfolio`, rodada todo dia às 8h por tarefa agendada
+  do Claude. URL da API, chave secreta e chave da API web do Zotero ficam só em `~/.config/antc/curadoria.json`.
   - `assinatura_novidades.gs`: inscrição para avisos por e-mail, resumo semanal e feed RSS.
 
 ## Gerar localmente

@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Cliente da API da curadoria do Portfólio (curadoria_api.gs), usado pela skill curadoria-portfolio.
+
+A URL do app da Web, a chave secreta e a chave da API web do Zotero ficam em ~/.config/antc/curadoria.json
+(fora do repositório):
+    {"url": "https://script.google.com/macros/s/.../exec", "chave": "...", "zotero_chave": "..."}
+Com "zotero_chave" (criada em zotero.org/settings/keys: leitura da biblioteca pessoal, escrita no grupo 6584175),
+tudo passa por api.zotero.org e o Zotero não precisa estar aberto. Sem ela, usa a API local (só leitura).
+
+Uso:
+    python3 curadoria_cliente.py verificar                 # pré-requisitos: arquivo local, API, Zotero
+    python3 curadoria_cliente.py pendentes [--com-pendentes]
+    python3 curadoria_cliente.py registrar LINHA SITUACAO [--chave-zotero K] [--obs TEXTO] [--sobrescrever]
+    python3 curadoria_cliente.py rascunho PARA ASSUNTO ARQUIVO_DO_CORPO
+    python3 curadoria_cliente.py duplicatas "TÍTULO"       # títulos parecidos no grupo e na biblioteca pessoal
+    python3 curadoria_cliente.py criar ITEM.json           # cria item no grupo (JSON no formato da API do Zotero)
+    python3 curadoria_cliente.py modelo TIPO               # campos vazios de um tipo (journalArticle, book...)
+
+Saída sempre em JSON na saída padrão.
+"""
+
+import argparse
+import difflib
+import secrets
+import json
+import re
+import sys
+import unicodedata
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Optional
+
+CONFIG = Path.home() / ".config" / "antc" / "curadoria.json"
+ZOTERO = "http://127.0.0.1:23119"
+ZOTERO_WEB = "https://api.zotero.org"
+GRUPO = 6584175
+_usuario = None
+
+
+def config() -> dict:
+    if not CONFIG.exists():
+        sys.exit(json.dumps({"ok": False, "erro": f"arquivo {CONFIG} não encontrado"}, ensure_ascii=False))
+    return json.loads(CONFIG.read_text())
+
+
+def chamar(acao: str, **dados) -> dict:
+    cfg = config()
+    corpo = json.dumps({"chave": cfg["chave"], "acao": acao, **dados}).encode()
+    req = urllib.request.Request(cfg["url"], data=corpo, headers={"Content-Type": "application/json"})
+    # O Apps Script responde com redirecionamento 302 para o resultado; urllib segue como GET, que é o esperado
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return json.load(r)
+
+
+def zotero_web() -> Optional[str]:
+    return config().get("zotero_chave") if CONFIG.exists() else None
+
+
+def zotero_get(caminho: str):
+    """GET na API do Zotero: web (com zotero_chave) ou local. `caminho` usa a forma local
+    (/api/groups/... ou /api/users/0/...); na web, users/0 vira o id do dono da chave."""
+    k = zotero_web()
+    if k:
+        caminho = caminho.replace("/api/users/0", f"/users/{usuario_web()}").replace("/api/", "/")
+        req = urllib.request.Request(ZOTERO_WEB + caminho, headers={"Zotero-API-Key": k, "Zotero-API-Version": "3"})
+    else:
+        req = urllib.request.Request(ZOTERO + caminho, headers={"Zotero-Allowed-Request": "1"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+def usuario_web() -> int:
+    global _usuario
+    if _usuario is None:
+        req = urllib.request.Request(f"{ZOTERO_WEB}/keys/current", headers={"Zotero-API-Key": zotero_web()})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            _usuario = json.load(r)["userID"]
+    return _usuario
+
+
+def criar(item: dict) -> dict:
+    """Cria um item no grupo pela API web. Devolve a chave do item ou o erro do Zotero."""
+    k = zotero_web()
+    if not k:
+        return {"ok": False, "erro": "falta zotero_chave em " + str(CONFIG)}
+    req = urllib.request.Request(
+        f"{ZOTERO_WEB}/groups/{GRUPO}/items", data=json.dumps([item]).encode(), method="POST",
+        headers={"Zotero-API-Key": k, "Zotero-API-Version": "3", "Content-Type": "application/json",
+                 "Zotero-Write-Token": secrets.token_hex(16)})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        res = json.load(r)
+    if res.get("successful"):
+        return {"ok": True, "chave": res["successful"]["0"]["key"]}
+    return {"ok": False, "erro": res.get("failed", res)}
+
+
+def modelo(tipo: str) -> dict:
+    with urllib.request.urlopen(f"{ZOTERO_WEB}/items/new?itemType={urllib.parse.quote(tipo)}", timeout=30) as r:
+        return json.load(r)
+
+
+def normalizar(t: str, inteiro: bool = False) -> str:
+    """Título principal (antes dos dois-pontos, salvo inteiro=True), sem acentos nem pontuação, em minúsculas."""
+    t = unicodedata.normalize("NFKD", (t if inteiro else t.split(":")[0]).lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", t).split())
+
+
+def duplicatas(titulo: str) -> dict:
+    alvo = normalizar(titulo)
+    palavras = [p for p in alvo.split() if len(p) > 4][:4]
+    achados = []
+    for nome, base in (("grupo", f"/api/groups/{GRUPO}"), ("pessoal", "/api/users/0")):
+        vistos = {}
+        for termo in palavras or [alvo]:
+            q = urllib.parse.quote(termo)
+            for it in zotero_get(f"{base}/items/top?q={q}&qmode=titleCreatorYear&limit=50&format=json"):
+                vistos[it["key"]] = it["data"]
+        for chave, d in vistos.items():
+            outro = normalizar(d.get("title", ""))
+            # Maior entre a semelhança das frases e a parte das palavras do título mais curto
+            # presente no outro (pega título abreviado e título sem subtítulo). As palavras vêm do
+            # título inteiro e exigem 3 em comum, senão "Licitações sustentáveis: ..." casaria com
+            # qualquer título que tenha essas duas palavras.
+            a = {w for w in normalizar(titulo, True).split() if len(w) > 3}
+            b = {w for w in normalizar(d.get("title", ""), True).split() if len(w) > 3}
+            comuns = len(a & b)
+            cobertura = comuns / min(len(a), len(b)) if comuns >= 3 else 0
+            sim = max(difflib.SequenceMatcher(None, alvo, outro).ratio(), cobertura)
+            if sim >= 0.7:
+                achados.append({"biblioteca": nome, "chave": chave, "semelhanca": round(sim, 2),
+                                "titulo": d.get("title", ""), "tipo": d.get("itemType"), "data": d.get("date", "")})
+    achados.sort(key=lambda a: -a["semelhanca"])
+    return {"ok": True, "titulo": titulo, "parecidos": achados}
+
+
+def verificar() -> dict:
+    problemas = []
+    if not CONFIG.exists():
+        problemas.append(f"falta o arquivo {CONFIG}")
+    else:
+        try:
+            r = chamar("pendentes")
+            if not r.get("ok"):
+                problemas.append("API da curadoria: " + r.get("erro", "erro"))
+        except Exception as e:  # noqa: BLE001
+            problemas.append(f"API da curadoria inacessível: {e}")
+    try:
+        zotero_get(f"/api/groups/{GRUPO}/items/top?limit=1&format=json")
+    except Exception as e:  # noqa: BLE001
+        problemas.append(f"Zotero inacessível ({'API web' if zotero_web() else 'API local; app fechado?'}): {e}")
+    if not zotero_web():
+        problemas.append("sem zotero_chave: dá para ler, mas não para criar itens")
+    else:
+        try:
+            req = urllib.request.Request(f"{ZOTERO_WEB}/keys/current", headers={"Zotero-API-Key": zotero_web()})
+            acesso = json.load(urllib.request.urlopen(req, timeout=30)).get("access", {})
+            g = acesso.get("groups", {})
+            if not (g.get(str(GRUPO), g.get("all", {})).get("write")):
+                problemas.append(f"zotero_chave sem escrita no grupo {GRUPO}")
+        except Exception as e:  # noqa: BLE001
+            problemas.append(f"zotero_chave inválida: {e}")
+    return {"ok": not problemas, "problemas": problemas}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("verificar")
+    p = sub.add_parser("pendentes")
+    p.add_argument("--com-pendentes", action="store_true")
+    r = sub.add_parser("registrar")
+    r.add_argument("linha", type=int)
+    r.add_argument("situacao", choices=["Incluída", "Pendente", "Recusada"])
+    r.add_argument("--chave-zotero", default="")
+    r.add_argument("--obs", default="")
+    r.add_argument("--sobrescrever", action="store_true")
+    m = sub.add_parser("rascunho")
+    m.add_argument("para")
+    m.add_argument("assunto")
+    m.add_argument("arquivo_corpo")
+    d = sub.add_parser("duplicatas")
+    d.add_argument("titulo")
+    c = sub.add_parser("criar")
+    c.add_argument("arquivo_item")
+    t = sub.add_parser("modelo")
+    t.add_argument("tipo")
+    a = ap.parse_args()
+
+    if a.cmd == "verificar":
+        out = verificar()
+    elif a.cmd == "pendentes":
+        out = chamar("pendentes", incluirPendentes=a.com_pendentes)
+    elif a.cmd == "registrar":
+        out = chamar("registrar", linha=a.linha, situacao=a.situacao, chaveZotero=a.chave_zotero,
+                     observacao=a.obs, sobrescrever=a.sobrescrever)
+    elif a.cmd == "rascunho":
+        out = chamar("rascunho", para=a.para, assunto=a.assunto, corpo=Path(a.arquivo_corpo).read_text())
+    elif a.cmd == "criar":
+        out = criar(json.loads(Path(a.arquivo_item).read_text()))
+    elif a.cmd == "modelo":
+        out = modelo(a.tipo)
+    else:
+        out = duplicatas(a.titulo)
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+
+
+if __name__ == "__main__":
+    main()
