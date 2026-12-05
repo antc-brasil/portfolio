@@ -42,50 +42,27 @@ function criarFormulario() {
   const validaUrl = FormApp.createTextValidation()
     .requireTextMatchesPattern(url.source).setHelpText('Informe um link completo, começando por http:// ou https://').build();
 
-  // ---------- 1. Quem indica ----------
-  form.addSectionHeaderItem().setTitle('1. Quem indica');
-  form.addTextItem().setTitle('Seu nome').setRequired(true);
-  form.addMultipleChoiceItem().setTitle('Sua relação com a obra')
-    .setChoiceValues(['Sou autor(a) da obra', 'Sou associado(a) da ANTC e indico obra de colega', 'Outra'])
+  // Página única, na versão simplificada adotada em nov/2026 (volume/páginas, grau, resumo,
+  // palavras-chave e cargo saíram: a curadoria completa esses dados na fonte, pelo link)
+  form.addTextItem().setTitle('Responsável pela indicação').setHelpText('Seu nome completo').setRequired(true);
+  form.addMultipleChoiceItem().setTitle('Sua relação com a publicação')
+    .setHelpText('Aviso: o portfólio reúne somente publicações de autoria de associados')
+    .setChoiceValues(['Sou autor(a) ou coautor(a) da publicação', 'Estou indicando publicação de terceiro(s)'])
     .setRequired(true);
-
-  // ---------- 2. A obra ----------
-  form.addPageBreakItem().setTitle('2. A obra');
   form.addListItem().setTitle('Tipo de publicação').setRequired(true)
-    .setChoiceValues(['Artigo de periódico', 'Livro', 'Capítulo de livro', 'Tese', 'Dissertação',
-      'Monografia / TCC', 'Artigo de opinião (portal, jornal, blog)', 'Trabalho em evento', 'Relatório', 'Outro']);
+    .setChoiceValues(['Artigo de opinião (portal, jornal, blog)', 'Artigo de periódico', 'Livro', 'Capítulo de livro',
+      'Tese', 'Dissertação', 'Monografia / TCC', 'Outro']);
   form.addTextItem().setTitle('Título completo').setRequired(true)
     .setHelpText('Inclua o subtítulo, se houver (ex.: "Título: subtítulo").');
-  form.addParagraphTextItem().setTitle('Autores, na ordem da publicação').setRequired(true)
-    .setHelpText('Um por linha, no formato Sobrenome, Nome. Ex.:\nViana, Ismar dos Santos\nOliveira, José Roberto Pimenta de');
-  form.addTextItem().setTitle('Ano de publicação').setRequired(true)
-    .setValidation(FormApp.createTextValidation().requireTextMatchesPattern('^(19|20)\\d{2}$')
-      .setHelpText('Informe o ano com 4 dígitos.').build());
+  adicionarAno(form);
+  form.addParagraphTextItem().setTitle('Auditor(es) autor(es) e respectivo tribunal de contas').setRequired(true)
+    .setHelpText('Um por linha: Nome completo (sigla do tribunal)');
   form.addTextItem().setTitle('DOI ou ISBN (se houver)')
-    .setHelpText('Com o DOI/ISBN a curadoria importa os dados da obra automaticamente. Ex.: 10.32586/rcda.v21i2.853 ou 978-85-519-1458-8');
+    .setHelpText('Com o DOI/ISBN a curadoria importa os dados da obra automaticamente');
   form.addTextItem().setTitle('Link para a publicação').setRequired(true).setValidation(validaUrl)
-    .setHelpText('Página oficial da obra: revista, editora, repositório da universidade ou portal onde foi publicada.');
-  form.addTextItem().setTitle('Onde foi publicada')
-    .setHelpText('Nome do periódico, da editora, da instituição (teses) ou do portal (artigos de opinião).');
-  form.addTextItem().setTitle('Volume, número e páginas (artigos e capítulos)')
-    .setHelpText('Ex.: v. 21, n. 2, p. 112–145');
-  form.addTextItem().setTitle('Grau e curso (teses, dissertações e monografias)')
-    .setHelpText('Ex.: Doutorado em Direito; Mestrado em Administração Pública; Especialização em Controle Externo');
-  form.addParagraphTextItem().setTitle('Resumo (opcional)')
-    .setHelpText('Cole o resumo publicado pelo autor, se houver.');
-  form.addTextItem().setTitle('Palavras-chave (opcional)')
-    .setHelpText('Até 5, separadas por ponto e vírgula. Ex.: devido processo legal; tribunais de contas');
-
-  // ---------- 3. Auditor(es) de Controle Externo ----------
-  form.addPageBreakItem().setTitle('3. Auditor(es) de Controle Externo entre os autores')
-    .setHelpText('O portfólio reúne obras em que ao menos um dos autores é Auditor(a) de Controle Externo.');
-  form.addParagraphTextItem().setTitle('Auditor(es) autores da obra e respectivo Tribunal de Contas').setRequired(true)
-    .setHelpText('Um por linha: Nome Completo (SIGLA DO TRIBUNAL). Ex.:\nIsmar dos Santos Viana (TCE-SE)\nGabriel Heller (TCDF)');
-  form.addTextItem().setTitle('Cargo efetivo do(s) Auditor(es)')
-    .setHelpText('Ex.: Auditor de Controle Externo; Auditor Federal de Controle Externo. Ajuda a curadoria na verificação.');
-
-  // ---------- 4. Declarações ----------
-  form.addPageBreakItem().setTitle('4. Declarações');
+    .setHelpText('Página oficial da obra: revista, editora, repositório da universidade ou portal onde foi publicada');
+  form.addTextItem().setTitle('Onde foi publicada').setRequired(true)
+    .setHelpText('Nome do periódico, da editora, da instituição de ensino ou do portal');
   form.addCheckboxItem().setTitle('Declarações').setRequired(true)
     .setChoiceValues([
       'Estou ciente de que o portfólio reúne somente publicações de autoria de Auditor(a) de Controle Externo que seja associado à ANTC.',
@@ -102,6 +79,32 @@ function criarFormulario() {
   Logger.log('Link público (use no botão da página): ' + form.getPublishedUrl());
   Logger.log('Link para editar o formulário: ' + form.getEditUrl());
   Logger.log('Planilha de respostas: ' + planilha.getUrl());
+}
+
+const ANO_TITULO = 'Ano de publicação';
+
+/** Pergunta do ano (4 dígitos), usada na criação e em incluirAno. */
+function adicionarAno(form) {
+  return form.addTextItem().setTitle(ANO_TITULO).setRequired(true)
+    .setHelpText('Ano em que a obra foi publicada, com 4 dígitos. Ex.: 2025')
+    .setValidation(FormApp.createTextValidation().requireTextMatchesPattern('^(19|20)\\d{2}$')
+      .setHelpText('Informe o ano com 4 dígitos.').build());
+}
+
+/**
+ * Inclui a pergunta do ano no formulário já existente, logo depois de "Título completo"
+ * (a pergunta tinha saído na simplificação de nov/2026). Pode rodar mais de uma vez:
+ * se a pergunta já existir, não faz nada. As respostas antigas não mudam.
+ */
+function incluirAno() {
+  const form = FormApp.openById(FORM_ID);
+  const itens = form.getItems();
+  if (itens.some(i => i.getTitle() === ANO_TITULO)) { Logger.log('A pergunta do ano já existe.'); return; }
+  const titulo = itens.find(i => i.getTitle() === 'Título completo');
+  if (!titulo) throw new Error('Pergunta "Título completo" não encontrada.');
+  const ano = adicionarAno(form);
+  form.moveItem(ano.getIndex(), titulo.getIndex() + 1);
+  Logger.log('Pergunta do ano incluída na posição ' + (titulo.getIndex() + 2) + '.');
 }
 
 /** Aplica o nome atual ao formulário e à planilha já existentes (os links não mudam). */
