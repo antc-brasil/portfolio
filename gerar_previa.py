@@ -1,7 +1,7 @@
-"""Converte acervo.html na versão de prévia publicada como Artifact.
+"""Converte portfolio.html na versão de prévia publicada como Artifact.
 
 Uso (a saída fica fora do repositório, por exemplo em /tmp):
-    python3 gerar_previa.py acervo.html /tmp/acervo-previa.html
+    python3 gerar_previa.py portfolio.html /tmp/portfolio-previa.html
 """
 import re, sys
 src = open(sys.argv[1], encoding='utf-8').read()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera acervo.html a partir da biblioteca pública do grupo Zotero da ANTC.
+"""Gera portfolio.html a partir da biblioteca pública do grupo Zotero da ANTC.
 
 A página resultante é um arquivo único (HTML + CSS + JS inline; a fonte Lato do
 Google Fonts é opcional e cai para fontes do sistema se bloqueada), publicada no
@@ -8,7 +8,7 @@ Ela traz uma cópia dos dados embutida e, ao abrir, atualiza-se pela API do Zote
 se a consulta falhar, fica com a cópia.
 
 Uso:
-    python3 gerar_pagina.py            # gera acervo.html ao lado deste script
+    python3 gerar_pagina.py            # gera portfolio.html ao lado deste script
     python3 gerar_pagina.py saida.html
 """
 
@@ -116,7 +116,7 @@ def enxugar(item: dict) -> dict:
 
 
 def main() -> None:
-    destino = Path(sys.argv[1]) if len(sys.argv) > 1 else AQUI / "acervo.html"
+    destino = Path(sys.argv[1]) if len(sys.argv) > 1 else AQUI / "portfolio.html"
     items = buscar_tudo("items/top", f"&include=data,bib,bibtex,ris&style={ESTILO}&locale=pt-BR")
     cols = buscar_tudo("collections")
     extras = citacoes_extras()

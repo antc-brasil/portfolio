@@ -31,8 +31,8 @@ Catálogo público da produção bibliográfica de Auditores de Controle Externo
 ## Gerar localmente
 
 ```bash
-python3 gerar_pagina.py            # gera acervo.html
-python3 gerar_previa.py acervo.html /tmp/acervo-previa.html   # versão para o Artifact de prévia
+python3 gerar_pagina.py            # gera portfolio.html
+python3 gerar_previa.py portfolio.html /tmp/portfolio-previa.html   # versão para o Artifact de prévia
 ```
 
 ## Implantação (uma única vez)
