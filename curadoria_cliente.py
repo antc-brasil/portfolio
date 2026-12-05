@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Cliente da API da curadoria do Portfólio (curadoria_api.gs), usado pela skill curadoria-portfolio.
 
-A URL do app da Web, a chave secreta e a chave da API web do Zotero ficam em ~/.config/antc/curadoria.json
-(fora do repositório):
+A URL do app da Web, a chave secreta e a chave da API web do Zotero vêm de variáveis de ambiente
+(CURADORIA_URL, CURADORIA_CHAVE, ZOTERO_CHAVE — é assim na nuvem) ou, na falta delas, do arquivo local
+~/.config/antc/curadoria.json (nunca do repositório):
     {"url": "https://script.google.com/macros/s/.../exec", "chave": "...", "zotero_chave": "..."}
 Com "zotero_chave" (criada em zotero.org/settings/keys: leitura da biblioteca pessoal, escrita no grupo 6584175),
 tudo passa por api.zotero.org e o Zotero não precisa estar aberto. Sem ela, usa a API local (só leitura).
@@ -21,9 +22,10 @@ Saída sempre em JSON na saída padrão.
 
 import argparse
 import difflib
-import secrets
 import json
+import os
 import re
+import secrets
 import sys
 import unicodedata
 import urllib.parse
@@ -38,13 +40,26 @@ GRUPO = 6584175
 _usuario = None
 
 
+ENV = {"url": "CURADORIA_URL", "chave": "CURADORIA_CHAVE", "zotero_chave": "ZOTERO_CHAVE"}
+_cfg = None
+
+
 def config() -> dict:
-    if not CONFIG.exists():
-        sys.exit(json.dumps({"ok": False, "erro": f"arquivo {CONFIG} não encontrado"}, ensure_ascii=False))
-    return json.loads(CONFIG.read_text())
+    """Variáveis de ambiente têm precedência; o arquivo local completa o que faltar."""
+    global _cfg
+    if _cfg is None:
+        _cfg = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
+        _cfg.update({k: os.environ[v].strip() for k, v in ENV.items() if os.environ.get(v, "").strip()})
+    return _cfg
+
+
+def faltando() -> list:
+    return [f"{ENV[k]} (ou \"{k}\" em {CONFIG})" for k in ("url", "chave") if not config().get(k)]
 
 
 def chamar(acao: str, **dados) -> dict:
+    if faltando():
+        sys.exit(json.dumps({"ok": False, "erro": "falta " + ", ".join(faltando())}, ensure_ascii=False))
     cfg = config()
     corpo = json.dumps({"chave": cfg["chave"], "acao": acao, **dados}).encode()
     req = urllib.request.Request(cfg["url"], data=corpo, headers={"Content-Type": "application/json"})
@@ -54,7 +69,7 @@ def chamar(acao: str, **dados) -> dict:
 
 
 def zotero_web() -> Optional[str]:
-    return config().get("zotero_chave") if CONFIG.exists() else None
+    return config().get("zotero_chave") or None
 
 
 def zotero_get(caminho: str):
@@ -83,7 +98,7 @@ def criar(item: dict) -> dict:
     """Cria um item no grupo pela API web. Devolve a chave do item ou o erro do Zotero."""
     k = zotero_web()
     if not k:
-        return {"ok": False, "erro": "falta zotero_chave em " + str(CONFIG)}
+        return {"ok": False, "erro": f"falta ZOTERO_CHAVE (ou zotero_chave em {CONFIG})"}
     req = urllib.request.Request(
         f"{ZOTERO_WEB}/groups/{GRUPO}/items", data=json.dumps([item]).encode(), method="POST",
         headers={"Zotero-API-Key": k, "Zotero-API-Version": "3", "Content-Type": "application/json",
@@ -137,8 +152,8 @@ def duplicatas(titulo: str) -> dict:
 
 def verificar() -> dict:
     problemas = []
-    if not CONFIG.exists():
-        problemas.append(f"falta o arquivo {CONFIG}")
+    if faltando():
+        problemas.append("falta " + ", ".join(faltando()))
     else:
         try:
             r = chamar("pendentes")
@@ -151,7 +166,7 @@ def verificar() -> dict:
     except Exception as e:  # noqa: BLE001
         problemas.append(f"Zotero inacessível ({'API web' if zotero_web() else 'API local; app fechado?'}): {e}")
     if not zotero_web():
-        problemas.append("sem zotero_chave: dá para ler, mas não para criar itens")
+        problemas.append("sem ZOTERO_CHAVE: dá para ler, mas não para criar itens")
     else:
         try:
             req = urllib.request.Request(f"{ZOTERO_WEB}/keys/current", headers={"Zotero-API-Key": zotero_web()})
