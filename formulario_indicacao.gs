@@ -55,14 +55,13 @@ function criarFormulario() {
   form.addTextItem().setTitle('Título completo').setRequired(true)
     .setHelpText('Inclua o subtítulo, se houver (ex.: "Título: subtítulo").');
   adicionarAno(form);
-  form.addParagraphTextItem().setTitle('Auditor(es) autor(es) e respectivo tribunal de contas').setRequired(true)
-    .setHelpText('Um por linha: Nome completo (sigla do tribunal)');
-  form.addTextItem().setTitle('DOI ou ISBN (se houver)')
-    .setHelpText('Com o DOI/ISBN a curadoria importa os dados da obra automaticamente');
-  form.addTextItem().setTitle('Link para a publicação').setRequired(true).setValidation(validaUrl)
-    .setHelpText('Página oficial da obra: revista, editora, repositório da universidade ou portal onde foi publicada');
-  form.addTextItem().setTitle('Onde foi publicada').setRequired(true)
+  form.addParagraphTextItem().setTitle(AUDITORES_TITULO).setRequired(true)
+    .setHelpText(AJUDA.auditores).setValidation(validacaoAuditores());
+  form.addTextItem().setTitle(DOI_TITULO).setHelpText(AJUDA.doi);
+  form.addTextItem().setTitle(LINK_TITULO).setRequired(true).setValidation(validaUrl).setHelpText(AJUDA.link);
+  form.addTextItem().setTitle(ONDE_TITULO).setRequired(true)
     .setHelpText('Nome do periódico, da editora, da instituição de ensino ou do portal');
+  form.addTextItem().setTitle(PAGINAS_TITULO).setHelpText(AJUDA.paginas);
   form.addCheckboxItem().setTitle('Declarações').setRequired(true)
     .setChoiceValues([
       'Estou ciente de que o portfólio reúne somente publicações de autoria de Auditor(a) de Controle Externo que seja associado à ANTC.',
@@ -105,6 +104,79 @@ function incluirAno() {
   const ano = adicionarAno(form);
   form.moveItem(ano.getIndex(), titulo.getIndex() + 1);
   Logger.log('Pergunta do ano incluída na posição ' + (titulo.getIndex() + 2) + '.');
+}
+
+// Ajustes de dez/2026, após a primeira rodada de curadoria (links de edição inteira,
+// nomes abreviados, coautores auditores omitidos e falta das páginas de artigos)
+const AUDITORES_TITULO = 'Auditor(es) autor(es) e respectivo tribunal de contas';
+const DOI_TITULO = 'DOI ou ISBN (se houver)';
+const LINK_TITULO = 'Link para a publicação';
+const ONDE_TITULO = 'Onde foi publicada';
+const PAGINAS_TITULO = 'Páginas inicial e final (artigos e capítulos)';
+const AJUDA = {
+  auditores: 'Um por linha, com o nome completo e a sigla do tribunal entre parênteses. ' +
+    'Inclua todos os coautores que sejam Auditores de Controle Externo. Ex.: Maria da Silva Souza (TCE-PA)',
+  doi: 'DOI do artigo ou ISBN do livro. Se não houver, informe o ISSN da revista. ' +
+    'O ISBN fica na ficha catalográfica, no verso da folha de rosto.',
+  link: 'Endereço da página do próprio artigo ou capítulo — não da edição inteira, do PDF do número ' +
+    'completo nem da lista de edições. Para livros, teses e dissertações: página da editora ou do repositório.',
+  paginas: 'Opcional. Ex.: 89-99. Ajuda a localizar a obra quando ela está dentro de uma revista ou coletânea.',
+};
+
+/** Cada linha: "Nome (SIGLA)"; sigla de 2 a 8 caracteres, letras maiúsculas e hífen (TCU, TCE-SP, TCDF). */
+function validacaoAuditores() {
+  const linha = '[^()\\n]+\\([A-Z][A-Z-]{1,7}\\)[ \\t]*';
+  return FormApp.createParagraphTextValidation()
+    .requireTextMatchesPattern('^' + linha + '(\\r?\\n' + linha + ')*\\s*$')
+    .setHelpText('Use uma linha por auditor(a), no formato Nome completo (SIGLA). Ex.: Maria da Silva Souza (TCE-PA)')
+    .build();
+}
+
+/**
+ * Aplica ao formulário no ar os ajustes de dez/2026: novos textos de ajuda, validação do campo de
+ * auditores e a pergunta opcional das páginas, logo depois de "Onde foi publicada".
+ * Pode rodar mais de uma vez. As respostas antigas não mudam.
+ */
+function ajustarFormulario() {
+  const form = FormApp.openById(FORM_ID);
+  const itens = form.getItems();
+  const achar = titulo => {
+    const item = itens.find(i => i.getTitle() === titulo);
+    if (!item) throw new Error('Pergunta "' + titulo + '" não encontrada.');
+    return item;
+  };
+  achar(AUDITORES_TITULO).asParagraphTextItem().setHelpText(AJUDA.auditores).setValidation(validacaoAuditores());
+  achar(DOI_TITULO).setHelpText(AJUDA.doi);
+  achar(LINK_TITULO).setHelpText(AJUDA.link);
+  if (!itens.some(i => i.getTitle() === PAGINAS_TITULO)) {
+    const paginas = form.addTextItem().setTitle(PAGINAS_TITULO).setHelpText(AJUDA.paginas);
+    form.moveItem(paginas.getIndex(), achar(ONDE_TITULO).getIndex() + 1);
+  }
+  Logger.log('Formulário ajustado.');
+}
+
+const CURADORIA = ['Situação', 'Chave no Zotero', 'Data da decisão', 'Observação da curadoria'];
+const SITUACOES = ['Incluída', 'Pendente', 'Recusada'];
+
+/**
+ * Acrescenta à direita da aba de respostas as colunas de registro da curadoria, com lista
+ * suspensa na Situação e formato de data. Pode rodar mais de uma vez: só cria o que falta.
+ */
+function adicionarColunasCuradoria() {
+  const form = FormApp.openById(FORM_ID);
+  const planilha = SpreadsheetApp.openById(PLANILHA_ID);
+  const aba = planilha.getSheets().find(s => s.getFormUrl() && s.getFormUrl().indexOf(form.getId()) >= 0)
+    || planilha.getSheets()[0];
+  const cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  CURADORIA.filter(t => cab.indexOf(t) < 0).forEach(t => {
+    aba.getRange(1, aba.getLastColumn() + 1).setValue(t).setFontWeight('bold');
+  });
+  const col = t => aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0].indexOf(t) + 1;
+  const linhas = aba.getMaxRows() - 1;
+  aba.getRange(2, col('Situação'), linhas).setDataValidation(
+    SpreadsheetApp.newDataValidation().requireValueInList(SITUACOES, true).setAllowInvalid(false).build());
+  aba.getRange(2, col('Data da decisão'), linhas).setNumberFormat('dd/mm/yyyy');
+  Logger.log('Colunas de curadoria na aba "' + aba.getName() + '".');
 }
 
 /** Aplica o nome atual ao formulário e à planilha já existentes (os links não mudam). */

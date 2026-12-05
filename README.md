@@ -10,7 +10,11 @@ Catálogo público da produção bibliográfica de Auditores de Controle Externo
 - **Hospedagem:** GitHub Pages. O workflow `.github/workflows/publicar.yml` gera e publica a página
   a cada push, sob demanda e em horário agendado.
 - **Google Apps Script** (conta Google da ANTC):
-  - `formulario_indicacao.gs`: formulário "Indicar material para o acervo".
+  - `formulario_indicacao.gs`: formulário "Indicar material para o portfólio" (projeto na conta portfolio@).
+    `ajustarFormulario` aplica os textos e a validação de dez/2026 ao formulário no ar;
+    `adicionarColunasCuradoria` cria na planilha de respostas as colunas Situação (Incluída,
+    Pendente, Recusada), Chave no Zotero, Data da decisão e Observação da curadoria, onde cada
+    indicação analisada deve ser registrada.
   - `assinatura_novidades.gs`: inscrição para avisos por e-mail, resumo semanal e feed RSS.
 
 ## Gerar localmente
