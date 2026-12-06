@@ -173,13 +173,27 @@ def _contexto_com_intermediario(host: str) -> ssl.SSLContext:
     folha = ssl.get_server_certificate((host, 443))
     with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as f:
         f.write(folha)
-    emissores = ssl._ssl._test_decode_cert(f.name).get("caIssuers") or ()
     ctx = ssl.create_default_context()
-    for url in emissores:
-        with urllib.request.urlopen(url, timeout=30) as r:
+    # Intermediários carregados no repositório não podem virar âncora: a cadeia tem de terminar numa
+    # raiz autoassinada que o sistema já confia (o Python 3.13+ liga PARTIAL_CHAIN por padrão).
+    ctx.verify_flags &= ~getattr(ssl, "VERIFY_X509_PARTIAL_CHAIN", 0)
+    atual = f.name
+    # Segue o AIA em cadeia (folha → YE2 → Root YE assinada por ISRG Root X2 → …): servidores Linux
+    # mais antigos não têm as raízes novas da Let's Encrypt, mas têm a X1/X2 que as assinam.
+    for _ in range(4):
+        emissores = ssl._ssl._test_decode_cert(atual).get("caIssuers") or ()
+        if not emissores:
+            break
+        with urllib.request.urlopen(emissores[0], timeout=30) as r:
             dados = r.read()
         pem = dados.decode() if dados.startswith(b"-----") else ssl.DER_cert_to_PEM_cert(dados)
+        with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as g:
+            g.write(pem)
+        info = ssl._ssl._test_decode_cert(g.name)
+        if info.get("subject") == info.get("issuer"):
+            break  # raiz autoassinada baixada por HTTP: nunca confiar; só as do sistema valem
         ctx.load_verify_locations(cadata=pem)
+        atual = g.name
     return ctx
 
 
