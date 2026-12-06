@@ -210,6 +210,66 @@ def baixar_pagina(url: str) -> str:
         return r.read().decode(r.headers.get_content_charset() or "utf-8", "replace")
 
 
+def _nome_cert(pem: str) -> dict:
+    with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as f:
+        f.write(pem)
+    d = ssl._ssl._test_decode_cert(f.name)
+    cn = lambda campo: dict(x[0] for x in d.get(campo, ())).get("commonName")  # noqa: E731
+    return {"sujeito": cn("subject"), "emissor": cn("issuer"), "aia": list(d.get("caIssuers") or ())}
+
+
+def diagnostico_tls(url: str) -> dict:
+    """Mostra por que a verificação TLS falha neste ambiente (só leitura; nada de segredo na saída)."""
+    host = urllib.parse.urlparse(url).hostname
+    out: dict = {"python": sys.version.split()[0], "openssl": ssl.OPENSSL_VERSION,
+                 "caminhos": ssl.get_default_verify_paths()._asdict(),
+                 "env_certs": {k: os.environ[k] for k in ("SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
+                                                          "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS") if k in os.environ}}
+    proxies = {}
+    for k, v in urllib.request.getproxies().items():
+        p = urllib.parse.urlparse(v if "://" in v else "http://" + v)
+        proxies[k] = f"{p.hostname}:{p.port}" if k != "no" else v[:200]  # sem usuário/senha
+    out["proxies"] = proxies
+    loja = ssl.create_default_context().get_ca_certs()
+    out["loja"] = {"total_cafile": len(loja), "isrg": sorted({dict(x[0] for x in c["subject"]).get("commonName", "")
+                                                              for c in loja if "ISRG" in str(c["subject"])})}
+    try:
+        out["direto"] = _nome_cert(ssl.get_server_certificate((host, 443)))
+    except Exception as e:  # noqa: BLE001
+        out["direto"] = f"{type(e).__name__}: {e}"
+    # Certificado que o caminho do urllib (com proxy, se houver) recebe — lido sem verificar, só para inspeção
+    try:
+        sem = ssl._create_unverified_context()
+        import http.client
+        px = urllib.request.getproxies().get("https")
+        if px:
+            p = urllib.parse.urlparse(px if "://" in px else "http://" + px)
+            cab = {}
+            if p.username:
+                import base64
+                cred = f"{urllib.parse.unquote(p.username)}:{urllib.parse.unquote(p.password or '')}"
+                cab["Proxy-Authorization"] = "Basic " + base64.b64encode(cred.encode()).decode()
+            conn = http.client.HTTPSConnection(p.hostname, p.port or 80, context=sem, timeout=30)
+            conn.set_tunnel(host, 443, headers=cab)
+        else:
+            conn = http.client.HTTPSConnection(host, 443, context=sem, timeout=30)
+        conn.connect()
+        out["via_urllib"] = _nome_cert(ssl.DER_cert_to_PEM_cert(conn.sock.getpeercert(binary_form=True)))
+        conn.close()
+    except Exception as e:  # noqa: BLE001
+        out["via_urllib"] = f"{type(e).__name__}: {e}"
+    try:
+        ctx = _contexto_com_intermediario(host)
+        out["cadeia_aia"] = [dict(x[0] for x in c["subject"]).get("commonName") for c in ctx.get_ca_certs()
+                             if c not in loja]
+        urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}),
+                               timeout=40, context=ctx).close()
+        out["com_aia"] = "ok"
+    except Exception as e:  # noqa: BLE001
+        out["com_aia"] = f"{type(e).__name__}: {e}"
+    return out
+
+
 def metadados(url: str) -> dict:
     try:
         pagina = baixar_pagina(url)
@@ -277,6 +337,8 @@ def main() -> None:
     t.add_argument("tipo")
     u = sub.add_parser("metadados")
     u.add_argument("url")
+    g = sub.add_parser("diagnostico-tls")
+    g.add_argument("url")
     a = ap.parse_args()
 
     if a.cmd == "verificar":
@@ -294,6 +356,8 @@ def main() -> None:
         out = modelo(a.tipo)
     elif a.cmd == "metadados":
         out = metadados(a.url)
+    elif a.cmd == "diagnostico-tls":
+        out = diagnostico_tls(a.url)
     else:
         out = duplicatas(a.titulo)
     print(json.dumps(out, ensure_ascii=False, indent=1))
