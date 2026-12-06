@@ -166,11 +166,37 @@ class _Metas(__import__("html.parser").parser.HTMLParser):
             self.metas.append((nome, a["content"].strip()))
 
 
+def _folha_do_servidor(host: str) -> str:
+    """Certificado (PEM) que o servidor apresenta pelo mesmo caminho que o urllib usa: pelo proxy HTTPS
+    do ambiente, se houver (na nuvem, a conexão direta cai num gateway que intercepta TLS e devolve
+    outro certificado, sem AIA). Lido sem verificar, só para achar o endereço do emissor; a verificação
+    de verdade acontece depois, no urlopen."""
+    import http.client
+    sem = ssl._create_unverified_context()
+    px = urllib.request.getproxies().get("https")
+    if px and not urllib.request.proxy_bypass(host):
+        p = urllib.parse.urlparse(px if "://" in px else "http://" + px)
+        cab = {}
+        if p.username:
+            import base64
+            cred = f"{urllib.parse.unquote(p.username)}:{urllib.parse.unquote(p.password or '')}"
+            cab["Proxy-Authorization"] = "Basic " + base64.b64encode(cred.encode()).decode()
+        conn = http.client.HTTPSConnection(p.hostname, p.port or 80, context=sem, timeout=30)
+        conn.set_tunnel(host, 443, headers=cab)
+    else:
+        conn = http.client.HTTPSConnection(host, 443, context=sem, timeout=30)
+    try:
+        conn.connect()
+        return ssl.DER_cert_to_PEM_cert(conn.sock.getpeercert(binary_form=True))
+    finally:
+        conn.close()
+
+
 def _contexto_com_intermediario(host: str) -> ssl.SSLContext:
     """Servidores que não enviam o certificado intermediário (ex.: revistacrivo.tcdf.tc.br) falham em
     Linux. Como os navegadores, baixa o intermediário pelo endereço AIA do próprio certificado e valida
     a cadeia normalmente — a verificação continua ligada."""
-    folha = ssl.get_server_certificate((host, 443))
+    folha = _folha_do_servidor(host)
     with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as f:
         f.write(folha)
     ctx = ssl.create_default_context()
@@ -246,23 +272,7 @@ def diagnostico_tls(url: str) -> dict:
         out["direto"] = f"{type(e).__name__}: {e}"
     # Certificado que o caminho do urllib (com proxy, se houver) recebe — lido sem verificar, só para inspeção
     try:
-        sem = ssl._create_unverified_context()
-        import http.client
-        px = urllib.request.getproxies().get("https")
-        if px:
-            p = urllib.parse.urlparse(px if "://" in px else "http://" + px)
-            cab = {}
-            if p.username:
-                import base64
-                cred = f"{urllib.parse.unquote(p.username)}:{urllib.parse.unquote(p.password or '')}"
-                cab["Proxy-Authorization"] = "Basic " + base64.b64encode(cred.encode()).decode()
-            conn = http.client.HTTPSConnection(p.hostname, p.port or 80, context=sem, timeout=30)
-            conn.set_tunnel(host, 443, headers=cab)
-        else:
-            conn = http.client.HTTPSConnection(host, 443, context=sem, timeout=30)
-        conn.connect()
-        out["via_urllib"] = _nome_cert(ssl.DER_cert_to_PEM_cert(conn.sock.getpeercert(binary_form=True)))
-        conn.close()
+        out["via_urllib"] = _nome_cert(_folha_do_servidor(host))
     except Exception as e:  # noqa: BLE001
         out["via_urllib"] = f"{type(e).__name__}: {e}"
     try:
