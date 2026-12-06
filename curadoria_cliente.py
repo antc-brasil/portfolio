@@ -227,8 +227,15 @@ def diagnostico_tls(url: str) -> dict:
                                                           "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS") if k in os.environ}}
     proxies = {}
     for k, v in urllib.request.getproxies().items():
-        p = urllib.parse.urlparse(v if "://" in v else "http://" + v)
-        proxies[k] = f"{p.hostname}:{p.port}" if k != "no" else v[:200]  # sem usuário/senha
+        # Listas de exceção (no_proxy, grpc_no_proxy...) não são URL; dos proxies, só servidor:porta
+        if "no" in k.split("_") or "," in v:
+            proxies[k] = v[:200]
+            continue
+        try:
+            p = urllib.parse.urlparse(v if "://" in v else "http://" + v)
+            proxies[k] = f"{p.hostname}:{p.port}"  # sem usuário/senha
+        except ValueError:
+            proxies[k] = "(não interpretável)"
     out["proxies"] = proxies
     loja = ssl.create_default_context().get_ca_certs()
     out["loja"] = {"total_cafile": len(loja), "isrg": sorted({dict(x[0] for x in c["subject"]).get("commonName", "")
