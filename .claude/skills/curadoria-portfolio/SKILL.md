@@ -32,8 +32,11 @@ Ler **todas as colunas** de cada indicação (o ISBN ou o DOI às vezes está em
 `python3 -I curadoria_cliente.py duplicatas "TÍTULO"`.
 - Parecido no **grupo** com semelhança ≥ 0,9 e mesmo tipo/ano → registrar **Recusada**, obs. "Já consta no
   portfólio (CHAVE)". Não mandar e-mail.
-- Parecido no grupo com semelhança menor, ou dúvida sobre versão (dissertação × artigo derivado, 1ª × 2ª
-  edição, preprint × publicado) → **Pendente**, obs. "Verificar duplicata com CHAVE". Não decidir sozinho.
+- Obras **distintas** não são duplicata, mesmo com título parecido: dissertação/tese × artigo derivado dela,
+  capítulo × livro, artigo × outro artigo da mesma pesquisa. Seguir normalmente (2b–2e) e citar na obs.
+  "Relacionada a CHAVE".
+- Parecido no grupo com semelhança menor, ou dúvida sobre versões **da mesma obra** (1ª × 2ª edição,
+  preprint × publicado, tradução) → **Pendente**, obs. "Verificar duplicata com CHAVE". Não decidir sozinho.
 - Parecido só na biblioteca **pessoal**: não é duplicata; pode servir de fonte de metadados.
 
 ### 2b. Metadados (ordem de preferência)
@@ -106,6 +109,13 @@ Publicações – ANTC". Um rascunho por indicação pendente nova (não repetir
 diária, reprocessar **só** as que têm `observacaoAnterior` começando por `[técnico]`: tentar de novo a fonte
 e, se agora der para confirmar, seguir 2c–2e normalmente (registrar sobre Pendente é permitido). As demais
 Pendentes ficam como estão. Não criar novo rascunho para nenhuma delas.
+
+Limite de tentativas: se a fonte falhar de novo, registrar Pendente outra vez com a obs. atualizada no
+formato `[técnico] ERRO (tentativa N; DD/MM)`, contando as tentativas já anotadas. Na **3ª falha**, trocar o
+início da obs. para `[curador]` ("[curador] Fonte inacessível na nuvem após 3 tentativas: ERRO; conferir
+de outra rede") — assim a rotina para de tentar — e destacar o caso no relatório final. Erro de conexão
+recusada ou reiniciada ("Connection reset", "refused") repetido costuma ser bloqueio da origem da nuvem,
+não instabilidade.
 
 ## 4. Página
 Não precisa regerar: a página no ar consulta o Zotero ao abrir, e o workflow do GitHub regera a cópia
