@@ -81,8 +81,11 @@ Convenções do grupo:
 - Teses: `thesisType` "Dissertação (Mestrado … em …)" / "Tese (Doutorado … em …)".
 - `url`: a página do artigo, não o PDF da edição. `DOI`/`ISBN`/`ISSN` quando houver.
 - `abstractNote`: só o resumo do autor (sem sinopse de editora; nunca gerar resumo).
-- `tags`: 2–3 etiquetas **já existentes** no grupo
-  (`curl -s "https://api.zotero.org/groups/6584175/tags?limit=200"`); não criar etiqueta nova.
+- `tags`: **no máximo 3** etiquetas por item, de preferência **já existentes** no grupo
+  (`curl -s "https://api.zotero.org/groups/6584175/tags?limit=200"`). Se nenhuma existente descrever bem o
+  tema, pode criar etiqueta nova: curta, em minúsculas, em português, no estilo das existentes e sem repetir
+  o sentido de uma que já exista (ex.: não criar "tribunal de contas" se já há "tribunais de contas").
+  Citar no relatório final as etiquetas novas criadas.
 
 ### 2e. Registrar a decisão
 `python3 -I curadoria_cliente.py registrar LINHA Incluída --chave-zotero CHAVE [--obs "..."]`
