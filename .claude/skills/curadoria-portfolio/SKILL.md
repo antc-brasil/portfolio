@@ -82,7 +82,11 @@ Convenções do grupo:
 - `url`: a página do artigo, não o PDF da edição. `DOI`/`ISBN`/`ISSN` quando houver.
 - `abstractNote`: só o resumo do autor (sem sinopse de editora; nunca gerar resumo).
 - `tags`: **no máximo 3** etiquetas por item, de preferência **já existentes** no grupo
-  (`curl -s "https://api.zotero.org/groups/6584175/tags?limit=200"`). Se nenhuma existente descrever bem o
+  (`curl -s "https://api.zotero.org/groups/6584175/tags?limit=200"`). Antes de reaproveitar uma existente,
+  ver os itens que já a usam (`curl -sG https://api.zotero.org/groups/6584175/items/top --data-urlencode "tag=ETIQUETA" -d limit=20`)
+  e só aplicá-la se o item novo se parecer com eles — o nome da etiqueta não basta (ex.: "neoinstitucionalismo"
+  ali designa os tribunais de contas como instituição, não a Nova Economia Institucional aplicada ao
+  crescimento agrícola). Se nenhuma existente descrever bem o
   tema, pode criar etiqueta nova: curta, em minúsculas, em português, no estilo das existentes e sem repetir
   o sentido de uma que já exista (ex.: não criar "tribunal de contas" se já há "tribunais de contas").
   Citar no relatório final as etiquetas novas criadas.
