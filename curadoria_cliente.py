@@ -30,6 +30,7 @@ import secrets
 import ssl
 import sys
 import tempfile
+import time
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -85,16 +86,39 @@ def zotero_get(caminho: str):
         req = urllib.request.Request(ZOTERO_WEB + caminho, headers={"Zotero-API-Key": k, "Zotero-API-Version": "3"})
     else:
         req = urllib.request.Request(ZOTERO + caminho, headers={"Zotero-Allowed-Request": "1"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.load(r)
+    return _abrir_zotero(req, 30)
+
+
+def _abrir_zotero(req: urllib.request.Request, timeout: int):
+    """Abre uma requisição ao Zotero e devolve o JSON. Se o Zotero recusar por excesso (429) ou
+    estiver sobrecarregado (503), espera o tempo que ele pede em Retry-After (até 60 s) e tenta de
+    novo, no máximo 4 vezes. Se a resposta trouxer Backoff, espera esse tempo antes de seguir,
+    para a próxima requisição não ser recusada. POST com Zotero-Write-Token pode ser repetido sem
+    risco de criar item em dobro: o Zotero ignora o mesmo token na segunda vez."""
+    for tentativa in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                dados = json.load(r)
+                espera = r.headers.get("Backoff")
+            if espera:
+                time.sleep(min(float(espera), 60))
+            return dados
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 503) or tentativa == 3:
+                raise
+            pedido = e.headers.get("Retry-After") or e.headers.get("Backoff")
+            try:
+                espera = float(pedido)
+            except (TypeError, ValueError):
+                espera = 5 * 2 ** tentativa  # sem indicação: 5, 10, 20 s
+            time.sleep(min(espera, 60))
 
 
 def usuario_web() -> int:
     global _usuario
     if _usuario is None:
         req = urllib.request.Request(f"{ZOTERO_WEB}/keys/current", headers={"Zotero-API-Key": zotero_web()})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            _usuario = json.load(r)["userID"]
+        _usuario = _abrir_zotero(req, 30)["userID"]
     return _usuario
 
 
@@ -107,8 +131,7 @@ def criar(item: dict) -> dict:
         f"{ZOTERO_WEB}/groups/{GRUPO}/items", data=json.dumps([item]).encode(), method="POST",
         headers={"Zotero-API-Key": k, "Zotero-API-Version": "3", "Content-Type": "application/json",
                  "Zotero-Write-Token": secrets.token_hex(16)})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        res = json.load(r)
+    res = _abrir_zotero(req, 60)
     if res.get("successful"):
         return {"ok": True, "chave": res["successful"]["0"]["key"]}
     return {"ok": False, "erro": res.get("failed", res)}
@@ -132,10 +155,22 @@ def duplicatas(titulo: str) -> dict:
     achados = []
     for nome, base in (("grupo", f"/api/groups/{GRUPO}"), ("pessoal", "/api/users/0")):
         vistos = {}
-        for termo in palavras or [alvo]:
-            q = urllib.parse.quote(termo)
-            for it in zotero_get(f"{base}/items/top?q={q}&qmode=titleCreatorYear&limit=50&format=json"):
-                vistos[it["key"]] = it["data"]
+        if nome == "grupo":
+            # O grupo é pequeno: ler tudo custa 1 requisição por 100 itens, em vez de uma busca
+            # por palavra, e não depende de a busca do Zotero achar a palavra certa.
+            inicio = 0
+            while True:
+                pagina = zotero_get(f"{base}/items/top?limit=100&start={inicio}&format=json")
+                for it in pagina:
+                    vistos[it["key"]] = it["data"]
+                if len(pagina) < 100:
+                    break
+                inicio += 100
+        else:
+            for termo in palavras or [alvo]:
+                q = urllib.parse.quote(termo)
+                for it in zotero_get(f"{base}/items/top?q={q}&qmode=titleCreatorYear&limit=50&format=json"):
+                    vistos[it["key"]] = it["data"]
         for chave, d in vistos.items():
             outro = normalizar(d.get("title", ""))
             # Maior entre a semelhança das frases e a parte das palavras do título mais curto

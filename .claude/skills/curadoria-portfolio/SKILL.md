@@ -38,6 +38,9 @@ Ler **todas as colunas** de cada indicação (o ISBN ou o DOI às vezes está em
 - Parecido no grupo com semelhança menor, ou dúvida sobre versões **da mesma obra** (1ª × 2ª edição,
   preprint × publicado, tradução) → **Pendente**, obs. "Verificar duplicata com CHAVE". Não decidir sozinho.
 - Parecido só na biblioteca **pessoal**: não é duplicata; pode servir de fonte de metadados.
+- Se o comando falhar (o cliente já espera e repete sozinho quando o Zotero recusa por excesso, erro 429),
+  **não incluir sem a verificação**: registrar **Pendente** com obs. `[técnico] duplicatas: ERRO
+  (tentativa N; DD/MM)`, como na seção 3, e seguir para a próxima indicação.
 
 ### 2b. Metadados (ordem de preferência)
 1. DOI → `curl -sL -H "Accept: application/vnd.citationstyles.csl+json" https://doi.org/DOI`
